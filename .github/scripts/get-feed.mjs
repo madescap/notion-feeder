@@ -232,5 +232,6 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
-  main().catch((err) => { console.error(err); process.exit(1); });
+  // process.exit : évite qu'une connexion HTTP maintenue ouverte empêche la fin du job.
+  main().then(() => process.exit(0)).catch((err) => { console.error(err); process.exit(1); });
 }
