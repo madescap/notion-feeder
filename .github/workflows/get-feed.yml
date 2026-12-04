@@ -1,0 +1,66 @@
+name: Rafraîchir NotionFeed
+
+on:
+  schedule:
+    - cron: "17 4 * * *" # 5h17 (hiver) / 6h17 (été) à Paris
+  workflow_dispatch:
+    inputs:
+      simulation:
+        description: "Simulation : lit les flux mais n'écrit rien dans Notion"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  rafraichir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NOTION_API_TOKEN: ${{ secrets.NOTION_API_TOKEN }}
+      DRY_RUN: ${{ inputs.simulation && 'true' || 'false' }}
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Installer rss-parser
+        working-directory: .github/scripts
+        run: npm install --no-audit --no-fund
+
+      - name: Lire les flux et créer les entrées dans Notion
+        working-directory: .github/scripts
+        run: node get-feed.mjs
+
+  keepalive:
+    # GitHub met en pause les workflows programmés après 60 jours sans activité du dépôt.
+    # Ce job réactive le workflow et, si besoin, crée un commit vide.
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Réactiver le workflow (remet le compteur à zéro)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/get-feed.yml/enable"
+
+      - name: Commit vide si le dernier commit a plus de 45 jours
+        run: |
+          last=$(git log -1 --format=%ct)
+          now=$(date +%s)
+          if [ $(( (now - last) / 86400 )) -gt 45 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "chore: keepalive"
+            git push
+          fi

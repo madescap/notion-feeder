@@ -1,0 +1,8 @@
+{
+  "name": "get-feed-script",
+  "private": true,
+  "description": "Script du workflow get-feed.yml (RSS vers la base Notion Entries)",
+  "dependencies": {
+    "rss-parser": "3.13.0"
+  }
+}
